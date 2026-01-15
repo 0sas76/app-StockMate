@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "728508198891",
+    "project_id": "stockmate-dc136",
+    "storage_bucket": "stockmate-dc136.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:728508198891:android:848d7c4571b6097a5af3ae",
+        "android_client_info": {
+          "package_name": "com.stockmate.stockmate_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCNChjpAqjhRRal47aQ0zrie5HGvUWtC5U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
