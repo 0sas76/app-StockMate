@@ -1,3 +1,7 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
     Package,
     AlertTriangle,
@@ -9,88 +13,144 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { collection, query, getDocs, where, Timestamp } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { productsService, Product } from '@/lib/firestore-services';
+import { formatCurrency } from '@/lib/utils';
 
-// Stats cards data (will be fetched from Firebase later)
-const stats = [
-    {
-        title: 'Total Produk',
-        value: '248',
-        change: '+12',
-        changeType: 'positive',
-        icon: Package,
-        description: 'dari bulan lalu',
-    },
-    {
-        title: 'Stok Menipis',
-        value: '8',
-        change: '+3',
-        changeType: 'negative',
-        icon: AlertTriangle,
-        description: 'butuh restock',
-    },
-    {
-        title: 'Penjualan Hari Ini',
-        value: 'Rp 2.450.000',
-        change: '+18%',
-        changeType: 'positive',
-        icon: TrendingUp,
-        description: 'dari kemarin',
-    },
-    {
-        title: 'Transaksi Hari Ini',
-        value: '34',
-        change: '+5',
-        changeType: 'positive',
-        icon: Receipt,
-        description: 'transaksi',
-    },
-];
-
-// Recent transactions (sample data)
-const recentTransactions = [
-    {
-        id: 'TRX-20240115-001',
-        customer: 'Walk-in Customer',
-        items: 5,
-        total: 'Rp 125.000',
-        status: 'completed',
-        time: '10:30',
-    },
-    {
-        id: 'TRX-20240115-002',
-        customer: 'Ibu Sarah',
-        items: 3,
-        total: 'Rp 78.500',
-        status: 'completed',
-        time: '11:15',
-    },
-    {
-        id: 'TRX-20240115-003',
-        customer: 'Pak Ahmad',
-        items: 8,
-        total: 'Rp 245.000',
-        status: 'completed',
-        time: '12:00',
-    },
-    {
-        id: 'TRX-20240115-004',
-        customer: 'Walk-in Customer',
-        items: 2,
-        total: 'Rp 35.000',
-        status: 'pending',
-        time: '12:45',
-    },
-];
-
-// Low stock products (sample data)
-const lowStockProducts = [
-    { name: 'Indomie Goreng', stock: 5, minStock: 20 },
-    { name: 'Telur Ayam 1kg', stock: 3, minStock: 10 },
-    { name: 'Minyak Goreng 2L', stock: 8, minStock: 15 },
-    { name: 'Gula Pasir 1kg', stock: 4, minStock: 10 },
-];
+interface Transaction {
+    id: string;
+    customerName: string;
+    items: any[];
+    total: number;
+    status: string;
+    createdAt: Timestamp;
+}
 
 export default function DashboardPage() {
+    const router = useRouter();
+    const [loading, setLoading] = useState(true);
+    const [stats, setStats] = useState({
+        totalProducts: 0,
+        lowStock: 0,
+        todayRevenue: 0,
+        todayTransactions: 0,
+    });
+    const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([]);
+    const [lowStockProducts, setLowStockProducts] = useState<Product[]>([]);
+
+    useEffect(() => {
+        fetchDashboardData();
+    }, []);
+
+    const fetchDashboardData = async () => {
+        try {
+            // Fetch products using service
+            const products = await productsService.getAll();
+
+            // Helper to safely parse numbers
+            const getNum = (val: any) => {
+                const num = parseFloat(val);
+                return isNaN(num) ? 0 : num;
+            };
+
+            // Calculate stats
+            const totalProducts = products.length;
+
+            const lowStock = products.filter((p) => {
+                const stock = getNum(p.stock);
+                const minStock = getNum(p.minStock);
+                return stock <= minStock;
+            }).length;
+
+            const lowStockList = products
+                .filter((p) => {
+                    const stock = getNum(p.stock);
+                    const minStock = getNum(p.minStock);
+                    return stock <= minStock;
+                })
+                .sort((a, b) => getNum(a.stock) - getNum(b.stock))
+                .slice(0, 4);
+
+            // Fetch today's transactions
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const todayTimestamp = Timestamp.fromDate(today);
+
+            const transactionsSnap = await getDocs(
+                query(
+                    collection(db, 'transactions'),
+                    where('createdAt', '>=', todayTimestamp)
+                )
+            );
+
+            const transactions = transactionsSnap.docs.map((doc) => ({
+                id: doc.id,
+                ...doc.data(),
+            })) as Transaction[];
+
+            const todayRevenue = transactions
+                .filter((t) => t.status === 'completed')
+                .reduce((sum, t) => sum + getNum(t.total), 0);
+
+            const todayTransactions = transactions.length;
+
+            // Get recent transactions (last 4)
+            const recentTrx = transactions
+                .sort((a, b) => b.createdAt.seconds - a.createdAt.seconds)
+                .slice(0, 4);
+
+            setStats({
+                totalProducts,
+                lowStock,
+                todayRevenue,
+                todayTransactions,
+            });
+            setLowStockProducts(lowStockList);
+            setRecentTransactions(recentTrx);
+        } catch (error) {
+            console.error('Error loading dashboard data:', error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const formatTime = (timestamp: Timestamp) => {
+        const date = timestamp.toDate();
+        return date.toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+        });
+    };
+
+    const statsCards = [
+        {
+            title: 'Total Produk',
+            value: loading ? '...' : stats.totalProducts.toString(),
+            icon: Package,
+            description: 'produk terdaftar',
+        },
+        {
+            title: 'Stok Menipis',
+            value: loading ? '...' : stats.lowStock.toString(),
+            icon: AlertTriangle,
+            description: 'butuh restock',
+            negative: stats.lowStock > 0,
+        },
+        {
+            title: 'Penjualan Hari Ini',
+            value: loading ? '...' : formatCurrency(stats.todayRevenue),
+            icon: TrendingUp,
+            description: 'pendapatan',
+        },
+        {
+            title: 'Transaksi Hari Ini',
+            value: loading ? '...' : stats.todayTransactions.toString(),
+            icon: Receipt,
+            description: 'transaksi',
+        },
+    ];
+
     return (
         <div className="space-y-6">
             {/* Page Header */}
@@ -103,7 +163,7 @@ export default function DashboardPage() {
 
             {/* Stats Cards */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                {stats.map((stat) => (
+                {statsCards.map((stat) => (
                     <Card key={stat.title}>
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -113,23 +173,7 @@ export default function DashboardPage() {
                         </CardHeader>
                         <CardContent>
                             <div className="text-2xl font-bold">{stat.value}</div>
-                            <div className="flex items-center gap-1 text-xs">
-                                {stat.changeType === 'positive' ? (
-                                    <ArrowUpRight className="h-3 w-3 text-green-500" />
-                                ) : (
-                                    <ArrowDownRight className="h-3 w-3 text-red-500" />
-                                )}
-                                <span
-                                    className={
-                                        stat.changeType === 'positive'
-                                            ? 'text-green-500'
-                                            : 'text-red-500'
-                                    }
-                                >
-                                    {stat.change}
-                                </span>
-                                <span className="text-muted-foreground">{stat.description}</span>
-                            </div>
+                            <p className="text-xs text-muted-foreground">{stat.description}</p>
                         </CardContent>
                     </Card>
                 ))}
@@ -146,30 +190,46 @@ export default function DashboardPage() {
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="space-y-4">
-                            {recentTransactions.map((trx) => (
-                                <div
-                                    key={trx.id}
-                                    className="flex items-center justify-between rounded-lg border p-3"
-                                >
-                                    <div className="space-y-1">
-                                        <p className="text-sm font-medium">{trx.id}</p>
-                                        <p className="text-xs text-muted-foreground">
-                                            {trx.customer} • {trx.items} item
-                                        </p>
+                        {loading ? (
+                            <div className="text-center text-muted-foreground py-8">
+                                Memuat...
+                            </div>
+                        ) : recentTransactions.length === 0 ? (
+                            <div className="text-center text-muted-foreground py-8">
+                                Belum ada transaksi hari ini
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                {recentTransactions.map((trx) => (
+                                    <div
+                                        key={trx.id}
+                                        className="flex items-center justify-between rounded-lg border p-3"
+                                    >
+                                        <div className="space-y-1">
+                                            <p className="text-sm font-medium">{trx.id}</p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {trx.customerName} • {trx.items.length} item
+                                            </p>
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-sm font-medium">
+                                                {formatCurrency(trx.total)}
+                                            </p>
+                                            <Badge
+                                                variant={
+                                                    trx.status === 'completed'
+                                                        ? 'default'
+                                                        : 'secondary'
+                                                }
+                                                className="text-xs"
+                                            >
+                                                {trx.status === 'completed' ? 'Selesai' : 'Pending'}
+                                            </Badge>
+                                        </div>
                                     </div>
-                                    <div className="text-right">
-                                        <p className="text-sm font-medium">{trx.total}</p>
-                                        <Badge
-                                            variant={trx.status === 'completed' ? 'default' : 'secondary'}
-                                            className="text-xs"
-                                        >
-                                            {trx.status === 'completed' ? 'Selesai' : 'Pending'}
-                                        </Badge>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                                ))}
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
 
@@ -182,27 +242,37 @@ export default function DashboardPage() {
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="space-y-4">
-                            {lowStockProducts.map((product) => (
-                                <div
-                                    key={product.name}
-                                    className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950"
-                                >
-                                    <div>
-                                        <p className="text-sm font-medium">{product.name}</p>
-                                        <p className="text-xs text-muted-foreground">
-                                            Min. stok: {product.minStock}
-                                        </p>
+                        {loading ? (
+                            <div className="text-center text-muted-foreground py-8">
+                                Memuat...
+                            </div>
+                        ) : lowStockProducts.length === 0 ? (
+                            <div className="text-center text-muted-foreground py-8">
+                                Semua produk stok aman 👍
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                {lowStockProducts.map((product) => (
+                                    <div
+                                        key={product.id}
+                                        className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950"
+                                    >
+                                        <div>
+                                            <p className="text-sm font-medium">{product.name}</p>
+                                            <p className="text-xs text-muted-foreground">
+                                                Min. stok: {product.minStock}
+                                            </p>
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-lg font-bold text-amber-600">
+                                                {product.stock}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">tersisa</p>
+                                        </div>
                                     </div>
-                                    <div className="text-right">
-                                        <p className="text-lg font-bold text-amber-600">
-                                            {product.stock}
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">tersisa</p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                                ))}
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
             </div>
@@ -214,19 +284,31 @@ export default function DashboardPage() {
                 </CardHeader>
                 <CardContent>
                     <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                        <button className="flex flex-col items-center gap-2 rounded-lg border p-4 transition-colors hover:bg-accent">
+                        <button
+                            onClick={() => router.push('/dashboard/products')}
+                            className="flex flex-col items-center gap-2 rounded-lg border p-4 transition-colors hover:bg-accent hover:border-primary"
+                        >
                             <Package className="h-8 w-8 text-primary" />
                             <span className="text-sm font-medium">Tambah Produk</span>
                         </button>
-                        <button className="flex flex-col items-center gap-2 rounded-lg border p-4 transition-colors hover:bg-accent">
+                        <button
+                            onClick={() => router.push('/dashboard/transactions')}
+                            className="flex flex-col items-center gap-2 rounded-lg border p-4 transition-colors hover:bg-accent hover:border-primary"
+                        >
                             <Receipt className="h-8 w-8 text-primary" />
                             <span className="text-sm font-medium">Buat Transaksi</span>
                         </button>
-                        <button className="flex flex-col items-center gap-2 rounded-lg border p-4 transition-colors hover:bg-accent">
+                        <button
+                            onClick={() => router.push('/dashboard/reports')}
+                            className="flex flex-col items-center gap-2 rounded-lg border p-4 transition-colors hover:bg-accent hover:border-primary"
+                        >
                             <TrendingUp className="h-8 w-8 text-primary" />
                             <span className="text-sm font-medium">Lihat Laporan</span>
                         </button>
-                        <button className="flex flex-col items-center gap-2 rounded-lg border p-4 transition-colors hover:bg-accent">
+                        <button
+                            onClick={() => router.push('/dashboard/products')}
+                            className="flex flex-col items-center gap-2 rounded-lg border p-4 transition-colors hover:bg-accent hover:border-primary"
+                        >
                             <DollarSign className="h-8 w-8 text-primary" />
                             <span className="text-sm font-medium">Update Stok</span>
                         </button>

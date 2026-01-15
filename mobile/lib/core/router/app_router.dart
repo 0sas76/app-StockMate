@@ -31,9 +31,8 @@ class AppRouter {
       case scan:
         return MaterialPageRoute(builder: (_) => const ScanScreen());
       case pos:
-        final args = settings.arguments as Map<String, dynamic>?;
         return MaterialPageRoute(
-          builder: (_) => PosScreen(scannedProduct: args?['product']),
+          builder: (_) => const POSScreen(),
         );
       case stockCheck:
         return MaterialPageRoute(builder: (_) => const StockCheckScreen());

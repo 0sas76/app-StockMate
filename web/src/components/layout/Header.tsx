@@ -1,6 +1,10 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import { Bell, Search, Menu } from 'lucide-react';
+import { signOut, onAuthStateChanged } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -18,17 +22,38 @@ import { Sidebar } from './Sidebar';
 
 interface HeaderProps {
     storeName?: string;
-    userName?: string;
-    userEmail?: string;
-    userAvatar?: string;
 }
 
 export function Header({
     storeName = 'Toko Sejahtera',
-    userName = 'Budi Santoso',
-    userEmail = 'owner@stockmate.id',
-    userAvatar,
 }: HeaderProps) {
+    const router = useRouter();
+    const [userName, setUserName] = useState('User');
+    const [userEmail, setUserEmail] = useState('');
+    const [userAvatar, setUserAvatar] = useState<string | null>(null);
+
+    useEffect(() => {
+        const unsubscribe = onAuthStateChanged(auth, (user) => {
+            if (user) {
+                // Get name from displayName or email
+                setUserName(user.displayName || user.email?.split('@')[0] || 'User');
+                setUserEmail(user.email || '');
+                setUserAvatar(user.photoURL);
+            }
+        });
+
+        return () => unsubscribe();
+    }, []);
+
+    const handleLogout = async () => {
+        try {
+            await signOut(auth);
+            router.push('/login');
+        } catch (error) {
+            console.error('Error logging out:', error);
+        }
+    };
+
     const initials = userName
         .split(' ')
         .map((n) => n[0])
@@ -106,7 +131,10 @@ export function Header({
                         <DropdownMenuItem>Profil</DropdownMenuItem>
                         <DropdownMenuItem>Pengaturan</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive focus:text-destructive">
+                        <DropdownMenuItem
+                            className="text-destructive focus:text-destructive cursor-pointer"
+                            onClick={handleLogout}
+                        >
                             Keluar
                         </DropdownMenuItem>
                     </DropdownMenuContent>

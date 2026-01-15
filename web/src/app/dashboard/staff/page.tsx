@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Plus, Search, MoreHorizontal, Edit, Trash2, Shield, ShieldCheck, Mail, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,7 +14,6 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
 } from '@/components/ui/dialog';
 import {
     DropdownMenu,
@@ -22,60 +21,171 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
+import { staffService, Staff } from '@/lib/firestore-services';
+import { useToast } from '@/hooks/use-toast';
 
-// Sample staff data
-const staffList = [
-    {
-        id: '1',
-        name: 'Ani Wulandari',
-        email: 'ani@stockmate.id',
-        phone: '+6281234567890',
-        role: 'staff',
-        permissions: ['pos', 'inventory'],
-        isActive: true,
-        lastLogin: '2024-01-15 10:30',
-        avatar: null,
-    },
-    {
-        id: '2',
-        name: 'Rudi Hartono',
-        email: 'rudi@stockmate.id',
-        phone: '+6281234567891',
-        role: 'staff',
-        permissions: ['pos'],
-        isActive: true,
-        lastLogin: '2024-01-14 18:45',
-        avatar: null,
-    },
-    {
-        id: '3',
-        name: 'Siti Nurhaliza',
-        email: 'siti@stockmate.id',
-        phone: '+6281234567892',
-        role: 'staff',
-        permissions: ['pos', 'inventory', 'reports'],
-        isActive: false,
-        lastLogin: '2024-01-10 09:00',
-        avatar: null,
-    },
-];
-
-const permissionLabels: Record<string, string> = {
-    pos: 'Kasir (POS)',
-    inventory: 'Inventaris',
-    reports: 'Laporan',
+const roleLabels: Record<string, string> = {
+    owner: 'Pemilik',
+    manager: 'Manager',
+    cashier: 'Kasir',
+    warehouse: 'Gudang',
 };
 
 export default function StaffPage() {
+    const [staff, setStaff] = useState<Staff[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
     const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+    const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+    const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
+    const [loading, setLoading] = useState(true);
+    const { toast } = useToast();
 
-    const filteredStaff = staffList.filter(
-        (staff) =>
-            staff.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            staff.email.toLowerCase().includes(searchQuery.toLowerCase())
+    const [formData, setFormData] = useState({
+        name: '',
+        email: '',
+        phone: '',
+        role: 'cashier' as Staff['role'],
+    });
+
+    useEffect(() => {
+        loadStaff();
+    }, []);
+
+    const loadStaff = async () => {
+        try {
+            setLoading(true);
+            const data = await staffService.getAll();
+            setStaff(data);
+        } catch (error) {
+            console.error('Error loading staff:', error);
+            toast({
+                title: 'Error',
+                description: 'Gagal memuat data staff',
+                variant: 'destructive',
+            });
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleSubmit = async () => {
+        try {
+            if (!formData.name || !formData.email) {
+                toast({
+                    title: 'Error',
+                    description: 'Nama dan email wajib diisi',
+                    variant: 'destructive',
+                });
+                return;
+            }
+
+            await staffService.add({
+                ...formData,
+                status: 'active',
+            });
+
+            toast({
+                title: 'Berhasil',
+                description: 'Staff berhasil ditambahkan',
+            });
+
+            setIsAddDialogOpen(false);
+            resetForm();
+            loadStaff();
+        } catch (error) {
+            console.error('Error adding staff:', error);
+            toast({
+                title: 'Error',
+                description: 'Gagal menambahkan staff',
+                variant: 'destructive',
+            });
+        }
+    };
+
+    const handleEdit = async () => {
+        try {
+            if (!selectedStaff || !selectedStaff.id) return;
+
+            await staffService.update(selectedStaff.id, formData);
+
+            toast({
+                title: 'Berhasil',
+                description: 'Data staff berhasil diperbarui',
+            });
+
+            setIsEditDialogOpen(false);
+            setSelectedStaff(null);
+            resetForm();
+            loadStaff();
+        } catch (error) {
+            console.error('Error updating staff:', error);
+            toast({
+                title: 'Error',
+                description: 'Gagal memperbarui data staff',
+                variant: 'destructive',
+            });
+        }
+    };
+
+    const handleDelete = async (id: string) => {
+        if (!confirm('Apakah Anda yakin ingin menghapus staff ini?')) return;
+
+        try {
+            await staffService.delete(id);
+            toast({
+                title: 'Berhasil',
+                description: 'Staff berhasil dihapus',
+            });
+            loadStaff();
+        } catch (error) {
+            console.error('Error deleting staff:', error);
+            toast({
+                title: 'Error',
+                description: 'Gagal menghapus staff',
+                variant: 'destructive',
+            });
+        }
+    };
+
+    const openEditDialog = (staffMember: Staff) => {
+        setSelectedStaff(staffMember);
+        setFormData({
+            name: staffMember.name,
+            email: staffMember.email,
+            phone: staffMember.phone,
+            role: staffMember.role,
+        });
+        setIsEditDialogOpen(true);
+    };
+
+    const resetForm = () => {
+        setFormData({
+            name: '',
+            email: '',
+            phone: '',
+            role: 'cashier',
+        });
+    };
+
+    const filteredStaff = staff.filter(
+        (s) =>
+            s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            s.email.toLowerCase().includes(searchQuery.toLowerCase())
     );
+
+    const stats = {
+        total: staff.length,
+        active: staff.filter((s) => s.status === 'active').length,
+        inactive: staff.filter((s) => s.status === 'inactive').length,
+    };
 
     return (
         <div className="space-y-6">
@@ -88,49 +198,149 @@ export default function StaffPage() {
                     </p>
                 </div>
                 <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-                    <DialogTrigger asChild>
-                        <Button>
-                            <Plus className="mr-2 h-4 w-4" />
-                            Tambah Staff
-                        </Button>
-                    </DialogTrigger>
+                    <Button onClick={() => setIsAddDialogOpen(true)}>
+                        <Plus className="mr-2 h-4 w-4" />
+                        Tambah Staff
+                    </Button>
                     <DialogContent>
                         <DialogHeader>
                             <DialogTitle>Tambah Staff Baru</DialogTitle>
                             <DialogDescription>
-                                Undang staff baru ke toko Anda. Email akan dikirimkan untuk aktivasi akun.
+                                Tambahkan staff baru untuk toko Anda.
                             </DialogDescription>
                         </DialogHeader>
                         <div className="grid gap-4 py-4">
                             <div className="grid gap-2">
-                                <Label htmlFor="staffName">Nama Lengkap</Label>
-                                <Input id="staffName" placeholder="Nama staff" />
+                                <Label htmlFor="staffName">Nama Lengkap *</Label>
+                                <Input
+                                    id="staffName"
+                                    placeholder="Nama staff"
+                                    value={formData.name}
+                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                />
                             </div>
                             <div className="grid gap-2">
-                                <Label htmlFor="staffEmail">Email</Label>
-                                <Input id="staffEmail" type="email" placeholder="email@example.com" />
+                                <Label htmlFor="staffEmail">Email *</Label>
+                                <Input
+                                    id="staffEmail"
+                                    type="email"
+                                    placeholder="email@example.com"
+                                    value={formData.email}
+                                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                />
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="staffPhone">Nomor Telepon</Label>
-                                <Input id="staffPhone" placeholder="+62..." />
+                                <Input
+                                    id="staffPhone"
+                                    placeholder="+62..."
+                                    value={formData.phone}
+                                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                                />
                             </div>
                             <div className="grid gap-2">
-                                <Label>Hak Akses</Label>
-                                <div className="flex flex-wrap gap-2">
-                                    {Object.entries(permissionLabels).map(([key, label]) => (
-                                        <Badge key={key} variant="outline" className="cursor-pointer hover:bg-primary hover:text-primary-foreground">
-                                            {label}
-                                        </Badge>
-                                    ))}
-                                </div>
+                                <Label htmlFor="staffRole">Role *</Label>
+                                <Select
+                                    value={formData.role}
+                                    onValueChange={(value) => setFormData({ ...formData, role: value as Staff['role'] })}
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Pilih role" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {Object.entries(roleLabels).map(([value, label]) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             </div>
                         </div>
                         <DialogFooter>
-                            <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    setIsAddDialogOpen(false);
+                                    resetForm();
+                                }}
+                            >
                                 Batal
                             </Button>
-                            <Button onClick={() => setIsAddDialogOpen(false)}>
-                                Kirim Undangan
+                            <Button onClick={handleSubmit}>
+                                Simpan
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+
+                {/* Edit Dialog */}
+                <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Edit Staff</DialogTitle>
+                            <DialogDescription>
+                                Ubah informasi staff.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="grid gap-4 py-4">
+                            <div className="grid gap-2">
+                                <Label htmlFor="edit-staffName">Nama Lengkap *</Label>
+                                <Input
+                                    id="edit-staffName"
+                                    value={formData.name}
+                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="edit-staffEmail">Email *</Label>
+                                <Input
+                                    id="edit-staffEmail"
+                                    type="email"
+                                    value={formData.email}
+                                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="edit-staffPhone">Nomor Telepon</Label>
+                                <Input
+                                    id="edit-staffPhone"
+                                    value={formData.phone}
+                                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                                />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="edit-staffRole">Role *</Label>
+                                <Select
+                                    value={formData.role}
+                                    onValueChange={(value) => setFormData({ ...formData, role: value as Staff['role'] })}
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Pilih role" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {Object.entries(roleLabels).map(([value, label]) => (
+                                            <SelectItem key={value} value={value}>
+                                                {label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </div>
+                        <DialogFooter>
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    setIsEditDialogOpen(false);
+                                    setSelectedStaff(null);
+                                    resetForm();
+                                }}
+                            >
+                                Batal
+                            </Button>
+                            <Button onClick={handleEdit}>
+                                Simpan Perubahan
                             </Button>
                         </DialogFooter>
                     </DialogContent>
@@ -146,7 +356,7 @@ export default function StaffPage() {
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold">{staffList.length}</div>
+                        <div className="text-2xl font-bold">{stats.total}</div>
                     </CardContent>
                 </Card>
                 <Card>
@@ -157,7 +367,7 @@ export default function StaffPage() {
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold text-green-600">
-                            {staffList.filter((s) => s.isActive).length}
+                            {stats.active}
                         </div>
                     </CardContent>
                 </Card>
@@ -169,7 +379,7 @@ export default function StaffPage() {
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold text-muted-foreground">
-                            {staffList.filter((s) => !s.isActive).length}
+                            {stats.inactive}
                         </div>
                     </CardContent>
                 </Card>
@@ -188,89 +398,99 @@ export default function StaffPage() {
             </div>
 
             {/* Staff Grid */}
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {filteredStaff.map((staff) => {
-                    const initials = staff.name
-                        .split(' ')
-                        .map((n) => n[0])
-                        .join('')
-                        .toUpperCase()
-                        .slice(0, 2);
+            {loading ? (
+                <div className="p-8 text-center text-muted-foreground">
+                    Memuat data...
+                </div>
+            ) : filteredStaff.length === 0 ? (
+                <div className="p-8 text-center text-muted-foreground">
+                    {searchQuery ? 'Staff tidak ditemukan' : 'Belum ada staff. Tambahkan staff pertama Anda!'}
+                </div>
+            ) : (
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {filteredStaff.map((staffMember) => {
+                        const initials = staffMember.name
+                            .split(' ')
+                            .map((n) => n[0])
+                            .join('')
+                            .toUpperCase()
+                            .slice(0, 2);
 
-                    return (
-                        <Card key={staff.id} className={!staff.isActive ? 'opacity-60' : ''}>
-                            <CardContent className="pt-6">
-                                <div className="flex items-start justify-between">
-                                    <div className="flex gap-4">
-                                        <Avatar className="h-12 w-12">
-                                            <AvatarImage src={staff.avatar || undefined} />
-                                            <AvatarFallback className="bg-primary text-primary-foreground">
-                                                {initials}
-                                            </AvatarFallback>
-                                        </Avatar>
-                                        <div>
-                                            <h3 className="font-semibold">{staff.name}</h3>
-                                            <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                                                {staff.role === 'owner' ? (
-                                                    <ShieldCheck className="h-3 w-3" />
-                                                ) : (
-                                                    <Shield className="h-3 w-3" />
-                                                )}
-                                                <span className="capitalize">{staff.role}</span>
+                        return (
+                            <Card
+                                key={staffMember.id}
+                                className={staffMember.status === 'inactive' ? 'opacity-60' : ''}
+                            >
+                                <CardContent className="pt-6">
+                                    <div className="flex items-start justify-between">
+                                        <div className="flex gap-4">
+                                            <Avatar className="h-12 w-12">
+                                                <AvatarImage src={undefined} />
+                                                <AvatarFallback className="bg-primary text-primary-foreground">
+                                                    {initials}
+                                                </AvatarFallback>
+                                            </Avatar>
+                                            <div>
+                                                <h3 className="font-semibold">{staffMember.name}</h3>
+                                                <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                                                    {staffMember.role === 'owner' ? (
+                                                        <ShieldCheck className="h-3 w-3" />
+                                                    ) : (
+                                                        <Shield className="h-3 w-3" />
+                                                    )}
+                                                    <span>{roleLabels[staffMember.role]}</span>
+                                                </div>
                                             </div>
                                         </div>
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button variant="ghost" size="icon" className="h-8 w-8">
+                                                    <MoreHorizontal className="h-4 w-4" />
+                                                </Button>
+                                            </DropdownMenuTrigger>
+                                            <DropdownMenuContent align="end">
+                                                <DropdownMenuItem onClick={() => openEditDialog(staffMember)}>
+                                                    <Edit className="mr-2 h-4 w-4" />
+                                                    Edit
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    className="text-destructive"
+                                                    onClick={() => staffMember.id && handleDelete(staffMember.id)}
+                                                >
+                                                    <Trash2 className="mr-2 h-4 w-4" />
+                                                    Hapus
+                                                </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
                                     </div>
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button variant="ghost" size="icon" className="h-8 w-8">
-                                                <MoreHorizontal className="h-4 w-4" />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
-                                            <DropdownMenuItem>
-                                                <Edit className="mr-2 h-4 w-4" />
-                                                Edit
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem className="text-destructive">
-                                                <Trash2 className="mr-2 h-4 w-4" />
-                                                Hapus
-                                            </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                </div>
 
-                                <div className="mt-4 space-y-2 text-sm">
-                                    <div className="flex items-center gap-2 text-muted-foreground">
-                                        <Mail className="h-4 w-4" />
-                                        <span>{staff.email}</span>
+                                    <div className="mt-4 space-y-2 text-sm">
+                                        <div className="flex items-center gap-2 text-muted-foreground">
+                                            <Mail className="h-4 w-4" />
+                                            <span className="truncate">{staffMember.email}</span>
+                                        </div>
+                                        <div className="flex items-center gap-2 text-muted-foreground">
+                                            <Phone className="h-4 w-4" />
+                                            <span>{staffMember.phone}</span>
+                                        </div>
                                     </div>
-                                    <div className="flex items-center gap-2 text-muted-foreground">
-                                        <Phone className="h-4 w-4" />
-                                        <span>{staff.phone}</span>
-                                    </div>
-                                </div>
 
-                                <div className="mt-4 flex flex-wrap gap-1">
-                                    {staff.permissions.map((perm) => (
-                                        <Badge key={perm} variant="secondary" className="text-xs">
-                                            {permissionLabels[perm]}
+                                    <div className="mt-4 flex items-center justify-between">
+                                        <Badge variant={staffMember.status === 'active' ? 'default' : 'secondary'}>
+                                            {staffMember.status === 'active' ? 'Aktif' : 'Nonaktif'}
                                         </Badge>
-                                    ))}
-                                </div>
-
-                                <div className="mt-4 flex items-center justify-between">
-                                    <Badge variant={staff.isActive ? 'default' : 'secondary'}>
-                                        {staff.isActive ? 'Aktif' : 'Nonaktif'}
-                                    </Badge>
-                                    <span className="text-xs text-muted-foreground">
-                                        Login: {staff.lastLogin}
-                                    </span>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    );
-                })}
-            </div>
+                                        {staffMember.lastLogin && (
+                                            <span className="text-xs text-muted-foreground">
+                                                Login: {new Date(staffMember.lastLogin.toDate()).toLocaleDateString('id-ID')}
+                                            </span>
+                                        )}
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        );
+                    })}
+                </div>
+            )}
         </div>
     );
 }

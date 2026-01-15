@@ -1,5 +1,6 @@
 import { Sidebar } from '@/components/layout';
 import { Header } from '@/components/layout';
+import { Toaster } from '@/components/ui/toaster';
 
 export default function DashboardLayout({
     children,
@@ -18,6 +19,7 @@ export default function DashboardLayout({
                 <Header />
                 <main className="p-4 md:p-6">{children}</main>
             </div>
+            <Toaster />
         </div>
     );
 }

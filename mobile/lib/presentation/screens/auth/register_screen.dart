@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../core/router/app_router.dart';
-import '../../../core/theme/app_theme.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});

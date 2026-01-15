@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { signOut } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
 import { cn } from '@/lib/utils';
 import {
     LayoutDashboard,
@@ -60,6 +62,16 @@ const bottomMenuItems = [
 
 export function Sidebar() {
     const pathname = usePathname();
+    const router = useRouter();
+
+    const handleLogout = async () => {
+        try {
+            await signOut(auth);
+            router.push('/login');
+        } catch (error) {
+            console.error('Error logging out:', error);
+        }
+    };
 
     return (
         <aside className="fixed left-0 top-0 z-40 h-screen w-64 border-r bg-card">
@@ -116,6 +128,7 @@ export function Sidebar() {
                     <Button
                         variant="ghost"
                         className="w-full justify-start gap-3 text-destructive hover:text-destructive hover:bg-destructive/10"
+                        onClick={handleLogout}
                     >
                         <LogOut className="h-5 w-5" />
                         Keluar

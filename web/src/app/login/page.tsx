@@ -9,6 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { auth } from '@/lib/firebase';
+import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { toast } from 'sonner';
 
 export default function LoginPage() {
     const router = useRouter();
@@ -21,20 +24,45 @@ export default function LoginPage() {
         e.preventDefault();
         setIsLoading(true);
 
-        // Simulate login - replace with Firebase Auth later
-        setTimeout(() => {
-            setIsLoading(false);
+        try {
+            await signInWithEmailAndPassword(auth, email, password);
+            toast.success('Berhasil masuk!');
             router.push('/dashboard');
-        }, 1500);
+        } catch (error: any) {
+            console.error('Login error:', error);
+            if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+                toast.error('Email atau password salah');
+            } else if (error.code === 'auth/invalid-email') {
+                toast.error('Format email tidak valid');
+            } else if (error.code === 'auth/user-disabled') {
+                toast.error('Akun Anda telah dinonaktifkan');
+            } else {
+                toast.error('Gagal masuk. Silakan coba lagi.');
+            }
+        } finally {
+            setIsLoading(false);
+        }
     };
 
-    const handleGoogleLogin = () => {
+    const handleGoogleLogin = async () => {
         setIsLoading(true);
-        // Implement Google Sign-In with Firebase Auth
-        setTimeout(() => {
-            setIsLoading(false);
+        try {
+            const provider = new GoogleAuthProvider();
+            await signInWithPopup(auth, provider);
+            toast.success('Berhasil masuk dengan Google!');
             router.push('/dashboard');
-        }, 1500);
+        } catch (error: any) {
+            console.error('Google login error:', error);
+            if (error.code === 'auth/popup-closed-by-user') {
+                toast.info('Login dibatalkan');
+            } else if (error.code === 'auth/account-exists-with-different-credential') {
+                toast.error('Email sudah terdaftar dengan metode lain');
+            } else {
+                toast.error('Gagal masuk dengan Google. Silakan coba lagi.');
+            }
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     return (
