@@ -251,9 +251,9 @@ File konfigurasi:
 
 ## 👨‍💻 Author
 
-**Ibnu Topan**
+**Osas**
 
-[![GitHub](https://img.shields.io/badge/GitHub-ibnutopan-black?style=flat-square&logo=github)](https://github.com/ibnutopan)
+[![GitHub](https://img.shields.io/badge/GitHub-0sas76-black?style=flat-square&logo=github)](https://github.com/0sas76)
 
 ---
 
